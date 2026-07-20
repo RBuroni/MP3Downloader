@@ -1,0 +1,6 @@
+downloads/*
+!downloads/.gitkeep
+
+venv/
+__pycache__/
+*.pyc

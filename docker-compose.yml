@@ -1,0 +1,5 @@
+services:
+  mp3-downloader:
+    build: .
+    volumes:
+      - ./downloads:/app/downloads
