@@ -18,8 +18,12 @@ dessas plataformas e a legislação de direitos autorais.
 """
 
 import argparse
+import json
+import os
 import subprocess
 import sys
+import urllib.request
+from datetime import datetime, timedelta, timezone
 
 try:
     import yt_dlp
@@ -27,6 +31,56 @@ except ImportError:
     print("Erro: yt-dlp não está instalado.")
     print("Instale com: pip install -r requirements.txt")
     sys.exit(1)
+
+
+ARQUIVO_CHECK_VERSAO = "/app/downloads/.cache/yt_dlp_check.json"
+INTERVALO_CHECK_DIAS = 7
+
+
+def avisar_se_yt_dlp_desatualizado():
+    """Verifica 1x por semana (no máximo) se há uma versão nova do yt-dlp no
+    PyPI e avisa o usuário, sem interromper o download.
+
+    O YouTube muda a extração com frequência e o yt-dlp instalado na imagem
+    Docker fica parado desde o build, então versões antigas passam a dar
+    erro 403. O resultado da última checagem fica salvo em
+    ARQUIVO_CHECK_VERSAO (dentro do volume ./downloads) para não fazer uma
+    chamada de rede a cada execução.
+    """
+    agora = datetime.now(timezone.utc)
+    ultimo_check = None
+
+    if os.path.exists(ARQUIVO_CHECK_VERSAO):
+        try:
+            with open(ARQUIVO_CHECK_VERSAO, "r") as f:
+                ultimo_check = datetime.fromisoformat(json.load(f)["ultimo_check"])
+        except Exception:
+            ultimo_check = None
+
+    if ultimo_check and agora - ultimo_check < timedelta(days=INTERVALO_CHECK_DIAS):
+        return
+
+    try:
+        with urllib.request.urlopen("https://pypi.org/pypi/yt-dlp/json", timeout=5) as resp:
+            versao_pypi = json.load(resp)["info"]["version"]
+    except Exception:
+        return  # sem internet/PyPI fora do ar: tenta de novo na próxima execução
+
+    os.makedirs(os.path.dirname(ARQUIVO_CHECK_VERSAO), exist_ok=True)
+    with open(ARQUIVO_CHECK_VERSAO, "w") as f:
+        json.dump({"ultimo_check": agora.isoformat(), "versao_pypi": versao_pypi}, f)
+
+    def normalizar(versao):
+        return [int(parte) for parte in versao.split(".")]
+
+    versao_instalada = yt_dlp.version.__version__
+    if normalizar(versao_instalada) != normalizar(versao_pypi):
+        print(
+            f"[aviso] yt-dlp instalado ({versao_instalada}) está desatualizado "
+            f"(última versão: {versao_pypi}).\n"
+            "         Se os downloads começarem a falhar (ex. erro 403), rode:\n"
+            "         docker compose build --no-cache\n"
+        )
 
 
 def eh_link_spotify(link):
@@ -107,6 +161,8 @@ def main():
         help="Qualidade do MP3: '0' = melhor disponível, ou kbps ex. '192' (padrão: 0)",
     )
     args = parser.parse_args()
+
+    avisar_se_yt_dlp_desatualizado()
 
     links_spotify = [link for link in args.links if eh_link_spotify(link)]
     links_youtube = [link for link in args.links if not eh_link_spotify(link)]

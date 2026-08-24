@@ -30,6 +30,18 @@ docker compose build
 Rode `docker compose build` de novo sempre que `baixar_mp3.py` ou
 `requirements.txt` forem alterados.
 
+### Mantendo o yt-dlp atualizado
+
+O YouTube muda a extração de vídeos com frequência, e o `yt-dlp` instalado
+na imagem Docker fica parado desde o `build` — depois de um tempo isso
+pode causar erro `403 Forbidden` ao baixar. Por isso, o script confere
+(no máximo 1x por semana) se há uma versão mais nova no PyPI e avisa no
+terminal quando a instalada estiver desatualizada. Se aparecer esse aviso
+(ou um erro 403), rode:
+```bash
+docker compose build --no-cache
+```
+
 ## Uso
 
 Baixar um vídeo do YouTube:
